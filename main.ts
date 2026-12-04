@@ -1,9 +1,10 @@
 // Undervisited Radar — rank the next Roblox breakout (make.fun).
 //
-// The task: each snapshot lists a few hundred small games with 14 days
+// Input: one snapshot of a few hundred small games, each with 14 days
 // of daily visits. A game "breaks out" when its total visits plus the
-// visits over the next 30 days reach 100,000. We output, likeliest
-// first, up to 10 games under 25,000 visits that we expect to break out.
+// visits over the next 30 days reach 100,000. Output: up to 10 game
+// ids under 25,000 visits, likeliest first, or the empty list when the
+// week looks like a no-breakout week.
 //
 // How the picks are made (re-derived from the kit's 12 practice
 // snapshots, 68 breakouts, leave-one-week-out validated):
