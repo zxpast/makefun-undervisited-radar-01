@@ -6,33 +6,34 @@
 // ids under 25,000 visits, likeliest first, or the empty list when the
 // week looks like a no-breakout week.
 //
-// How the picks are made (re-derived from the kit's 12 practice
-// snapshots, 68 breakouts, leave-one-week-out validated):
-//   * A logistic ranker over 24 features of a game's 14-day history:
+// Method (re-derived from the kit's 12 practice snapshots, 68
+// breakouts, leave-one-week-out validated):
+//   * Logistic ranker over 24 features of a game's 14-day history:
 //     recent volume, favorites share, session length, where the last
 //     day sits against the 14-day max, runs of rising days, a damped
 //     30-day projection, and the platform drift itself. Fitted on all
-//     12 practice weeks with L2 lambda 2.0. Raw growth slopes alone are
-//     useless — they crown one-day spikes that fade — so the slopes
-//     enter with near-zero/negative weights and the volume + recency
+//     12 practice weeks with L2 lambda 2.0. Raw growth slopes alone
+//     are useless — they crown one-day spikes that fade — so slopes
+//     enter with near-zero/negative weights and volume + recency
 //     features carry the ranking.
-//   * The kind of week shows in the platform drift: the median
+//   * Week kind shows in the platform drift: the median
 //     last-7-days / first-7-days daily-visits ratio across the
 //     snapshot's games. Practice weeks: no-breakout 0.863-0.887,
 //     quiet 0.947-1.031, normal 1.036-1.046, viral 1.221-1.298.
-//     Below 0.92 the week is a no-breakout week, so the answer is the
-//     empty list (scores 1 there; any pick scores 0). The gate fired
-//     3/3 on practice no-breakout weeks and 0/9 on breakout weeks.
+//     Below 0.92 the week is a no-breakout week, so the answer is
+//     the empty list (scores 1 there; any pick scores 0). The gate
+//     fired 3/3 on practice no-breakout weeks and 0/9 on breakout
+//     weeks.
 //   * List length adapts to the expected breakout count (the model's
 //     probabilities summed, clipped to 3..10): short lists on quiet
 //     weeks, where the DCG denominator punishes extra picks, full
 //     lists on viral weeks.
-//   * Leave-one-week-out on the 12 practice snapshots: mean DCG 0.515,
-//     11/12 weeks at bar 0.2, 6/12 at 0.4, 4/12 at 0.6, 3/3 empty
-//     weeks correct. In-sample 0.519 — the fit barely overfits.
-//     Honest hidden expectation is roughly 40-50 of 100 points:
-//     the two no-breakout tests should be banked, and quiet weeks
-//     with only 2-4 breakouts stay the hardest.
+//   * Leave-one-week-out on the 12 practice snapshots: mean DCG
+//     0.515, 11/12 weeks at bar 0.2, 6/12 at 0.4, 4/12 at 0.6,
+//     3/3 empty weeks correct. In-sample 0.519 — the fit barely
+//     overfits. Honest hidden expectation is roughly 40-50 of 100
+//     points: the two no-breakout tests should be banked, and quiet
+//     weeks with only 2-4 breakouts stay the hardest.
 //
 // Deterministic: pure function of the input snapshot, no randomness,
 // no clock, no network, Node 22 stdlib only. Reads every *.in file in
