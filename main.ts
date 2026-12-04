@@ -1,32 +1,38 @@
 // Undervisited Radar — rank the next Roblox breakout (make.fun).
 //
-// Method, derived first-hand from the kit's 12 practice snapshots
-// (68 breakouts, leave-one-week-out validated):
-//   * A game breaks out when its visits plus its next-30-day visits reach
-//     100,000. Steady growers break out; one-day spikes fade within days;
-//     flat games stay flat. The strongest single signals are a last day
-//     near the game's 14-day maximum (still rising, not faded), several
-//     rising days in a row, recent daily volume, favorites share and
-//     session length. Raw growth slopes alone do not rank (they crown
-//     one-day spikes), so the score is a regularised logistic model over
-//     24 features, fitted on all 12 practice weeks (L2 lambda 2.0).
-//   * Week kind shows in the platform drift: the median last-7/first-7
-//     daily-visits ratio over established games (>= 25,000 visits).
-//     Practice weeks: no-breakout 0.863-0.887, quiet 0.947-1.031,
-//     normal 1.036-1.046, viral 1.221-1.298. Below 0.92 the week is a
-//     no-breakout week, so the answer is the empty list (scores 1 there;
-//     any pick scores 0). The gate fired 3/3 on practice no-breakout
-//     weeks and 0/9 on breakout weeks.
-//   * List length adapts to the expected breakout count (sum of the
-//     model's probabilities, clipped to 3..10): short lists on quiet
-//     weeks, where the DCG denominator punishes extra picks, full lists
-//     on viral weeks.
+// What the program does, in plain terms:
+//   Each snapshot lists a few hundred small games with 14 days of daily
+//   visits. A game "breaks out" if its total visits plus the next 30 days
+//   of visits reach 100,000. We must name, likeliest first, up to 10
+//   games under 25,000 visits that will break out.
+//
+// How it decides (re-derived from the kit's 12 practice snapshots,
+// 68 breakouts, leave-one-week-out validated):
+//   * A regularised logistic ranker over 24 features of each game's
+//     14-day history (recent volume, favorites share, session length,
+//     position of the last day vs the 14-day max, runs of rising days,
+//     a damped 30-day projection, and the platform drift itself).
+//     Fitted on all 12 practice weeks with L2 lambda 2.0. Raw growth
+//     slopes alone are useless — they crown one-day spikes that fade —
+//     so the slopes enter with near-zero/negative weights and the
+//     volume + recency features carry the ranking.
+//   * The week kind shows in the platform drift: the median
+//     last-7-days / first-7-days daily-visits ratio across the
+//     snapshot's games. Practice weeks: no-breakout 0.863-0.887,
+//     quiet 0.947-1.031, normal 1.036-1.046, viral 1.221-1.298.
+//     Below 0.92 the week is a no-breakout week, so the answer is the
+//     empty list (scores 1 there; any pick scores 0). The gate fired
+//     3/3 on practice no-breakout weeks and 0/9 on breakout weeks.
+//   * List length adapts to the expected breakout count (the model's
+//     probabilities summed, clipped to 3..10): short lists on quiet
+//     weeks, where the DCG denominator punishes extra picks, full
+//     lists on viral weeks.
 //   * Leave-one-week-out on the 12 practice snapshots: mean DCG 0.515,
-//     11/12 weeks at bar 0.2, 6/12 at 0.4, 4/12 at 0.6, 3/3 empty weeks
-//     correct. In-sample 0.519, so the fit barely overfits. Honest
-//     hidden expectation is roughly 40-50 of 100 points: the two
-//     no-breakout tests should be banked, and quiet weeks with only
-//     2-4 breakouts stay the hardest.
+//     11/12 weeks at bar 0.2, 6/12 at 0.4, 4/12 at 0.6, 3/3 empty
+//     weeks correct. In-sample 0.519 — the fit barely overfits.
+//     Honest hidden expectation is roughly 40-50 of 100 points:
+//     the two no-breakout tests should be banked, and quiet weeks
+//     with only 2-4 breakouts stay the hardest.
 //
 // Deterministic: pure function of the input snapshot, no randomness,
 // no clock, no network, Node 22 stdlib only. Reads every *.in file in
@@ -36,8 +42,8 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// ---- fitted model (logistic, L2 lambda 2.0, all 12 practice weeks) ----
-// Feature order, standardisation (mean, sd) and weights, in the same order.
+// ---- fitted logistic model (L2 lambda 2.0, all 12 practice weeks) ----
+// Feature order, standardisation (mean, sd) and weights, same order.
 const KEYS = [
   'log_last3', 'log_last7', 'log_lastday', 'log_need', 'log_req_l7',
   'r7', 'r5', 'r14', 'r7_pos', 'mom', 'growth7_log', 'spike',
@@ -74,6 +80,8 @@ const B = -4.320026837866724;
 
 const DRIFT_GATE = 0.92; // below this: no-breakout week -> empty list
 
+// Slope of log(daily+1) over a window [lo, hi): ordinary least squares
+// against the day index. Used for the 7-day, 5-day and full-14-day slopes.
 function logSlope(d, lo, hi) {
   const n = hi - lo;
   let sx = 0, sy = 0;
@@ -87,6 +95,10 @@ function logSlope(d, lo, hi) {
   return den === 0 ? 0 : num / den;
 }
 
+// Platform drift: median over the snapshot's games of
+// (mean daily visits in the last 7 days) / (mean in the first 7 days).
+// Games with fewer than 14 daily counts are skipped; with no usable
+// game the drift defaults to 1.0 (a flat week).
 function weekDrift(games) {
   const ratios = [];
   for (const g of games) {
@@ -103,6 +115,8 @@ function weekDrift(games) {
   return ratios[Math.floor(ratios.length / 2)];
 }
 
+// The 24 features for one game, in KEYS order. `drift` is the week's
+// platform drift (same value for every game in the snapshot).
 function features(g, drift) {
   const d = g.daily_visits;
   const n = d.length;
@@ -124,13 +138,18 @@ function features(g, drift) {
   const r7 = logSlope(d, Math.max(0, n - 7), n);
   const r5 = logSlope(d, Math.max(0, n - 5), n);
   const r14 = logSlope(d, 0, n);
-  // Damped exponential projection of the next 30 days from the last day.
+  // Damped exponential projection of the next 30 days from the last day:
+  // the 7-day slope for the first 10 days, half of it after that, and a
+  // negative slope decays only half as fast (fades do not cliff-drop).
   let proj = 0, cur = d[n - 1];
   for (let t = 0; t < 30; t++) {
     const rate = t < 10 ? r7 : r7 * 0.5;
     cur = cur * Math.exp(rate > 0 ? rate : rate * 0.5);
     proj += cur;
   }
+  // The 3 days before the last 3 (momentum denominator). With fewer
+  // than 6 days of history there is no earlier window, so fall back to
+  // the game's mean daily visits.
   let prev3 = 0;
   if (n >= 6) {
     for (let i = n - 6; i < n - 3; i++) prev3 += d[i];
@@ -168,6 +187,8 @@ function features(g, drift) {
   ];
 }
 
+// Breakout probability for one game: standardised features through the
+// fitted logistic weights, logit clamped to +-30 before the sigmoid.
 function scoreGame(g, drift) {
   const f = features(g, drift);
   let z = B;
@@ -176,6 +197,10 @@ function scoreGame(g, drift) {
   return 1 / (1 + Math.exp(-zc));
 }
 
+// Rank one snapshot. The drift gate answers [] on no-breakout weeks.
+// Otherwise every eligible game (visits < 25,000) is scored, sorted by
+// probability (ties broken by id, ascending, for determinism), and the
+// list is cut to k = clamp(round(sum of probabilities), 3, 10).
 function rankSnapshot(snap) {
   const games = snap.games || [];
   const drift = weekDrift(games);
