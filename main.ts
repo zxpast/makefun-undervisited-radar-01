@@ -1,22 +1,21 @@
 // Undervisited Radar — rank the next Roblox breakout (make.fun).
 //
-// What the program does, in plain terms:
-//   Each snapshot lists a few hundred small games with 14 days of daily
-//   visits. A game "breaks out" if its total visits plus the next 30 days
-//   of visits reach 100,000. We must name, likeliest first, up to 10
-//   games under 25,000 visits that will break out.
+// The task: each snapshot lists a few hundred small games with 14 days
+// of daily visits. A game "breaks out" when its total visits plus the
+// visits over the next 30 days reach 100,000. We output, likeliest
+// first, up to 10 games under 25,000 visits that we expect to break out.
 //
-// How it decides (re-derived from the kit's 12 practice snapshots,
-// 68 breakouts, leave-one-week-out validated):
-//   * A regularised logistic ranker over 24 features of each game's
-//     14-day history (recent volume, favorites share, session length,
-//     position of the last day vs the 14-day max, runs of rising days,
-//     a damped 30-day projection, and the platform drift itself).
-//     Fitted on all 12 practice weeks with L2 lambda 2.0. Raw growth
-//     slopes alone are useless — they crown one-day spikes that fade —
-//     so the slopes enter with near-zero/negative weights and the
-//     volume + recency features carry the ranking.
-//   * The week kind shows in the platform drift: the median
+// How the picks are made (re-derived from the kit's 12 practice
+// snapshots, 68 breakouts, leave-one-week-out validated):
+//   * A logistic ranker over 24 features of a game's 14-day history:
+//     recent volume, favorites share, session length, where the last
+//     day sits against the 14-day max, runs of rising days, a damped
+//     30-day projection, and the platform drift itself. Fitted on all
+//     12 practice weeks with L2 lambda 2.0. Raw growth slopes alone are
+//     useless — they crown one-day spikes that fade — so the slopes
+//     enter with near-zero/negative weights and the volume + recency
+//     features carry the ranking.
+//   * The kind of week shows in the platform drift: the median
 //     last-7-days / first-7-days daily-visits ratio across the
 //     snapshot's games. Practice weeks: no-breakout 0.863-0.887,
 //     quiet 0.947-1.031, normal 1.036-1.046, viral 1.221-1.298.
